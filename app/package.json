@@ -1,7 +1,7 @@
 {
   "name": "aim-trainer",
   "productName": "AimTrainer",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Offline desktop version of the open-aim trainer",
   "main": "main.js",
   "private": true,
@@ -15,7 +15,7 @@
     "test:import": "node --test ../scripts/test-valorant-import.cjs",
     "test:updates": "node --test ../scripts/test-release-updates.cjs",
     "test:loadout": "node --test ../scripts/test-loadout.cjs",
-    "test": "node --test ../scripts/test-release-updates.cjs ../scripts/test-valorant-import.cjs ../scripts/test-loadout.cjs && node ../scripts/build-scenarios.mjs --check"
+    "test": "node --test ../scripts/test-release-updates.cjs ../scripts/test-valorant-import.cjs ../scripts/test-loadout.cjs ../scripts/test-paths.cjs && node ../scripts/build-scenarios.mjs --check"
   },
   "build": {
     "appId": "local.aimtrainer.offline",

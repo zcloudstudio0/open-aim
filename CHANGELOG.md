@@ -2,19 +2,31 @@
 
 All notable changes to open-aim. Newest first.
 
+## [1.6.2] - 2026-11-28
+
+### Fixed
+
+- **Updates failing with "Failed to uninstall old application files ...: 2"** (the real
+  cause). Five cached community files had names up to 152 characters. During an update the
+  old version is moved into a temporary folder first, and there those paths reached
+  Windows' 260-character limit, so the move failed and the update stopped. It depends on
+  the length of your Windows user name, which is why it hit some PCs and not others.
+  - The files are now stored with short names (the app maps the long web addresses to them).
+  - The installer deletes the old long-named files from the existing install before
+    replacing it, so updating from any earlier version works.
+  - A new check (`scripts/test-paths.cjs`, part of `npm test`) keeps file names and paths
+    short from now on.
+
 ## [1.6.1] - 2026-11-28
 
 ### Fixed
 
-- In-app updates of an installation made for **all users** (for example in
-  `C:\Program Files`) stopped with "Failed to uninstall old application files ...: 2".
-  The updater now detects these installs and starts the installer through the Windows
-  permission prompt (choose Yes). Installs made "Only for me" update as before.
+- In-app updates of an installation made for **all users** now start the installer through
+  the Windows permission prompt (choose Yes), so all-users installs in a protected folder
+  such as `C:\Program Files` can be updated. Installs made "Only for me" update as before.
+  (This did not fix the "Failed to uninstall old application files ...: 2" error, which
+  1.6.2 fixes.)
 - The update window explains when Windows will ask for permission, and is now in Thai.
-
-**If your copy is installed for all users and you are on 1.6.0 or older:** update once by
-downloading `AimTrainer-Setup.exe` from this release and running it. In-app updates work
-from 1.6.1 on.
 
 ## [1.6.0] - 2026-11-28
 

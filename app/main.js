@@ -2,6 +2,7 @@
 // Serves the site folder on 127.0.0.1:8000 exactly like aim_offline.py and
 // opens http://localhost:8000/aim in a window.
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, session, shell } = require("electron");
+const crypto = require("crypto");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
@@ -233,8 +234,19 @@ let mainWindow = null;
 function diskPath(urlPath) {
   let p = decode(urlPath);
   if (p.endsWith("/")) p += "index.html";
-  const parts = p.split("/").filter((x) => x !== "" && x !== "." && x !== "..");
+  const parts = p.split("/").filter((x) => x !== "" && x !== "." && x !== "..").map(shortName);
   return parts.length ? path.join(OUT, ...parts) : path.join(OUT, "index.html");
+}
+
+// URL segments longer than 69 characters (the community "items/batch/<code>,<code>,…" requests)
+// are stored as their first 60 characters + "~" + the first 8 hex digits of the full name's
+// SHA-1. Full-length names pushed install paths past Windows' 260-character limit when the
+// updater moved the old version aside, and updates failed with "Failed to uninstall old
+// application files ...: 2". scripts/test-paths.cjs keeps new files within the limit.
+const LONG_NAME = 69;
+function shortName(segment) {
+  if (segment.length <= LONG_NAME) return segment;
+  return segment.slice(0, 60) + "~" + crypto.createHash("sha1").update(segment).digest("hex").slice(0, 8);
 }
 
 function decode(s) {
