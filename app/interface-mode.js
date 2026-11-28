@@ -40,7 +40,7 @@
     const frameMode = document.querySelector('[data-setting="frameMode"]');
     const list = frameMode ? frameMode.parentElement : null;
     if (!list || list.querySelector(".es-ui-mode")) return;
-    const heading = [...list.children].find((el) => el.matches("h3.hall-dialog-section") && /Smoothness/.test(el.textContent));
+    const heading = [...list.children].find((el) => el.matches("h3.hall-dialog-section") && /Smoothness|ความลื่น/.test(el.textContent));
     const scoped = [...frameMode.attributes].filter((a) => a.name.startsWith("data-v-")).map((a) => a.name);
     const row = document.createElement("div");
     row.className = "hall-field hall-choice es-ui-mode";

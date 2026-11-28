@@ -2,6 +2,39 @@
 
 All notable changes to open-aim. Newest first.
 
+## [1.6.0] - 2026-11-28
+
+**Train with any gun, against real agents.** Your settings and training data are kept when you update.
+
+### Added
+
+- **Loadout** button in the top bar:
+  - **Weapon**: train every drill with the gun you pick (Classic to Odin), or keep each
+    drill's own weapon.
+  - **Weapon skins**: switch between every skin included with the app (Vandal, Phantom,
+    Sheriff, Ghost, Guardian, Operator and 7 melee skins) right from the panel.
+  - **Bot character**: bots that used the grey training mannequin now appear as real
+    agents (random by default, or pick one). Hitboxes and scoring are unchanged.
+- Three drills with agent targets: **Agent headshots** (8-16 m), **Agent long-range
+  headshots** (25-35 m) and **Agent strafe duel**. The coach's training plan uses them.
+- `npm test` runs every automated check (updates, VALORANT import, loadout, scenarios).
+
+### Fixed
+
+- The coach no longer labels a round with the previous drill's name when you start a
+  drill from the lobby banner or Quick start.
+- Thai text for labels ending in punctuation ("Score:") when the English had double spaces.
+- With the Thai interface, the coach's "start drill" leaves a finished round with the game's
+  own Back button again (it fell back to reloading the page), and the Interface setting is
+  placed under its Smoothness heading again.
+- The coach's head-height estimate starts at 1.72 m, where agent headshots actually land.
+- The one-time "Import VALORANT settings" window no longer stays on top of a drill that
+  starts right as the lobby appears; it closes when the drill loads.
+- More of the interface in Thai: startup screen, pause menu notes, results screen,
+  difficulty sorting, "View stats" and the whole Studio editor.
+- The map smoke test (`app/test-maps.mjs`) runs in English and opens the training tab
+  first, so it works again with the Thai interface.
+
 ## [1.5.0] - 2026-11-12
 
 **The whole app in Thai.** Your settings and training data are kept when you update.

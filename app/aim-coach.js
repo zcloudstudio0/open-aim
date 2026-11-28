@@ -109,10 +109,11 @@
     "4bbed18893e7142f": "Sunset A Tube: pre-aim (easy)", "382004b0566223b7": "Sunset A Tube: pre-aim (hard)",
     "0bde7807c506db39": "Sunset B Main: pre-aim (easy)", "03bd24fedb5bcd4c": "Sunset B Main: pre-aim (hard)",
     "54d79166b4f48373": "Ascent B retake: peekers", "313818c034e0fb52": "Bind A Showers: peekers",
+    "8957ca2d8b5cb071": "Agent headshots", "2710bb42b4cb43c5": "Agent long-range headshots", "3fc858e451a24e5d": "Agent strafe duel",
   };
   const FOCUS = {
     over: ["e3c17ccb9f5a1500", "3bf951cda7a49fef"], under: ["d43f842fb33e4d46", "d355a344c819596d"],
-    moving: ["6bdae48b1990cd16", "43dd532452d8890e"], low: ["406d6e47ebc89bc3", "b6d26bc36aab936c"],
+    moving: ["6bdae48b1990cd16", "3fc858e451a24e5d"], low: ["8957ca2d8b5cb071", "406d6e47ebc89bc3"],
     placement: ["b6d26bc36aab936c", "0bde7807c506db39"], reaction: ["313818c034e0fb52", "109f1c3d5d919b0d"],
     track: ["42029c967a1d3db5", "ea9dd90bd251f6ba"], spray: ["54d79166b4f48373", "3738fa80e13c6341"],
   };
@@ -121,6 +122,7 @@
     ["b6d26bc36aab936c", "377921a685c761aa"], ["4bbed18893e7142f", "382004b0566223b7"], ["0bde7807c506db39", "03bd24fedb5bcd4c"],
     ["d43f842fb33e4d46", "e3c17ccb9f5a1500"], ["e3c17ccb9f5a1500", "3bf951cda7a49fef"], ["ea9dd90bd251f6ba", "42029c967a1d3db5"],
     ["d355a344c819596d", "3738fa80e13c6341"], ["6bdae48b1990cd16", "43dd532452d8890e"],
+    ["8957ca2d8b5cb071", "2710bb42b4cb43c5"], ["3fc858e451a24e5d", "6bdae48b1990cd16"],
   ];
 
   // ---------- storage ----------
@@ -146,7 +148,7 @@
   // Scene templates (sphere or humanoid) for the drill being played.
   let templates = {};
   const headHeights = []; // measured from real head hits, so the head height matches the game's bots
-  const headY = () => median(headHeights) ?? 1.6;
+  const headY = () => median(headHeights) ?? 1.72; // measured: agent head hits land 1.72 m above the feet
   async function loadScene(code) {
     templates = {};
     if (!code) return;
@@ -395,8 +397,10 @@
     // Leave a finished round first: the game's own Back button, else reload the lobby
     // and start the drill from there (see the coach-start check below).
     if (document.querySelector(".al-aimlab-root")) {
-      const back = [...document.querySelectorAll('.al-aimlab-root button, .al-aimlab-root a, .al-aimlab-root [role="button"]')]
-        .find((b) => /VALORANT Training|^\s*Back|返回/i.test(b.textContent));
+      // By class first (works in any language), then by label.
+      const back = document.querySelector(".al-aimlab-root .al-scene-start-back, .al-aimlab-root .hall-train-exit")
+        || [...document.querySelectorAll('.al-aimlab-root button, .al-aimlab-root a, .al-aimlab-root [role="button"]')]
+          .find((b) => /VALORANT Training|^\s*Back|返回|^\s*กลับ/i.test(b.textContent));
       back?.click();
       const leaveBy = Date.now() + 3000;
       while (Date.now() < leaveBy && document.querySelector(".al-aimlab-root")) await wait(150);
@@ -423,9 +427,12 @@
     return lines.find((l) => !/^NO\./i.test(l)) || null;
   }
   // Remember which drill the player starts from the lobby.
+  // A start button outside a drill card (the lobby banner, Quick start) is a drill we can't
+  // identify: forget the last card so its name and code aren't put on this round.
   document.addEventListener("click", (ev) => {
     const c = ev.target.closest?.('[data-role="workshop-card"]');
     if (c?.dataset.shareCode) pending = { code: c.dataset.shareCode, name: cardName(c) };
+    else if (ev.target.closest?.(".al-wk-go, .al-wk-split-go, .es-bar-quick")) pending = null;
   }, true);
 
   // ---------- styles ----------
@@ -482,6 +489,7 @@
   function open(which) {
     if (which) tab = which;
     window.__aimTools?.close?.();
+    window.__aimLoadout?.close?.();
     closePanel();
     shade = document.createElement("div");
     shade.className = "es-tool-shade";

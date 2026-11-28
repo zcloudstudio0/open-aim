@@ -41,8 +41,9 @@ function lookup(text) {
   let thai = exact.get(key);
   if (thai !== undefined) return thai;
   // Trailing punctuation the dictionary does not carry ("Score:" -> "Score").
-  const bare = key.replace(/[\s:：.。!！?？…]+$/u, '');
-  if (bare !== key && (thai = exact.get(bare)) !== undefined) return thai + text.trim().slice(bare.length).replace(/^\s+/, '');
+  const TAIL = /[\s:：.。!！?？…]+$/u;
+  const bare = key.replace(TAIL, '');
+  if (bare !== key && (thai = exact.get(bare)) !== undefined) return thai + (text.trim().match(TAIL)?.[0] ?? '').trim();
   if (!/\d/.test(key)) return undefined;
   const numbers = key.match(NUMBER) || [];
   thai = templated.get(key.replace(NUMBER, '#'));
@@ -59,6 +60,8 @@ const PATTERNS = [
   [/^Favorite: (.+)$/i, 'รายการโปรด: $1'],
   [/^Unfavorite: (.+)$/i, 'เอาออกจากรายการโปรด: $1'],
   [/^View leaderboard: (.+)$/i, 'ดูตารางอันดับ: $1'],
+  [/^View stats: (.+)$/i, 'ดูสถิติ: $1'],
+  [/^Difficulty: (.+)$/i, 'ความยาก: $1'],
   [/^(.+?)\s*[–-]\s*next page$/i, '$1 – หน้าถัดไป'],
   [/^(.+?)\s*[–-]\s*previous page$/i, '$1 – หน้าก่อน'],
   [/^(.+?): next page$/i, '$1: หน้าถัดไป'],
@@ -68,6 +71,10 @@ const PATTERNS = [
   [/^Clear (.+?)\s+secondary key$/i, 'ล้างปุ่มรองของ $1'],
   [/^(.+?)\s+primary key$/i, 'ปุ่มหลักของ $1'],
   [/^(.+?)\s+secondary key$/i, 'ปุ่มรองของ $1'],
+  // Loadout panel (loadout.js) status lines; the name stays as written.
+  [/^Weapon set to (.+)\.$/, (m) => `ตั้งปืนเป็น ${m[1]} แล้ว`],
+  [/^Bots will be (.+)\.$/, (m) => `บอทจะเป็น ${m[1]}`],
+  [/^(\w+) skin: (.+)\.$/, (m) => `สกิน ${toThai(m[1])}: ${m[2]}`],
   [/^#\s*(\d+)\s+recommended: (.+)$/i, (m) => `แนะนำอันดับ ${m[1]}: ${toThai(m[2])}`],
   [/^(Easy|Medium|Normal|Hard|Very hard) - (.+)$/i, (m) => `${DIFF[m[1].toLowerCase()]} - ${toThai(m[2])}`],
   // Community cards: "Title，Difficulty，Author" (the author's name stays as written).

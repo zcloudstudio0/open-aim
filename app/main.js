@@ -7,6 +7,7 @@ const http = require("http");
 const path = require("path");
 const backups = require("./backups");
 const studio = require("./studio-store");
+const loadout = require("./loadout-server");
 
 // Testing only: AIM_PROFILE=<folder> keeps all player data and backups in that folder,
 // so test runs never touch the real save.
@@ -95,6 +96,7 @@ const SHOT_GRAPH_JS = fs.readFileSync(path.join(__dirname, "shooting-error.js"),
 // Aim coach (aim-coach.js): miss analysis, crosshair placement, counter-strafe, progress,
 // training plan, spray and shot review, sensitivity comparison. Fed by the same frame loop.
 const AIM_COACH_JS = fs.readFileSync(path.join(__dirname, "aim-coach.js"), "utf-8");
+const LOADOUT_JS = fs.readFileSync(path.join(__dirname, "loadout.js"), "utf-8");
 // One executeJavaScript call avoids Electron registering a did-stop-loading
 // listener for each UI script while the page is still loading.
 const UI_SCRIPTS = [
@@ -106,6 +108,7 @@ const UI_SCRIPTS = [
   ["LOCAL CUSTOMIZATION", LOCAL_CUSTOMIZATION_JS],
   ["PLAYER TOOLS", PLAYER_TOOLS_JS],
   ["AIM COACH", AIM_COACH_JS], // before LOBBY BAR, which adds its button
+  ["LOADOUT", LOADOUT_JS], // before LOBBY BAR, which adds its button
   ["INTERFACE MODE", INTERFACE_MODE_JS],
   ["FRAME METER", FRAME_METER_JS],
   ["VIDEO SETTINGS", VIDEO_SETTINGS_JS],
@@ -339,9 +342,25 @@ function handle(req, res) {
     const code = requested.slice(SCENE_PREFIX.length);
     const own = mine.find((e) => e.item.shareCode === code);
     const scene = own ? own.scene : trainingSet.scenes[code];
+    // Loadout panel (loadout.js / loadout-server.js): chosen weapon and real agent models for bots.
+    const choice = loadout.loadoutFrom(req.headers.cookie);
     if (scene) {
-      sendJson(req, res, { code: "00000", data: scene, msg: "", local: true });
+      sendJson(req, res, { code: "00000", data: loadout.applyLoadout(scene, choice), msg: "", local: true });
       return;
+    }
+    // Official scenes are files; serve them through the loadout too when it changes anything.
+    const [, sceneFile] = resolve(requested);
+    if (sceneFile && (choice.weapon !== "drill" || choice.bot !== "drill")) {
+      try {
+        const json = JSON.parse(fs.readFileSync(sceneFile, "utf-8"));
+        if (json && json.data && json.data.doc != null) {
+          json.data = loadout.applyLoadout(json.data, choice);
+          sendJson(req, res, json);
+          return;
+        }
+      } catch (err) {
+        console.log(`LOADOUT: could not read ${requested}: ${err.message}`);
+      }
     }
   }
   if (requested.endsWith(SHOT_LOOP_FILE)) {

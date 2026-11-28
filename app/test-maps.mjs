@@ -57,6 +57,9 @@ const evaluate = async (expr) => {
 await send("Runtime.enable");
 await send("Log.enable");
 await send("Network.enable");
+// The helpers below match the English labels: run in English, then restore the player's language.
+const previousLang = await evaluate(`(() => { const v = localStorage.getItem('aim-lang'); localStorage.setItem('aim-lang', 'en'); return v; })()`);
+const restoreLang = () => evaluate(previousLang == null ? `localStorage.removeItem('aim-lang')` : `localStorage.setItem('aim-lang', ${JSON.stringify(previousLang)})`);
 await send("Page.reload", { ignoreCache: true });
 await new Promise((r) => setTimeout(r, 6000));
 
@@ -65,8 +68,8 @@ const vis=e=>e&&e.offsetParent!==null&&getComputedStyle(e).visibility!=='hidden'
 window.__exitBtn=()=>[...document.querySelectorAll('button')].find(b=>/^Exit Training( Q)?$/.test(b.textContent.replace(/\\s+/g,' ').trim())&&vis(b));
 window.__state=()=>{ const L=document.querySelector('section.al-wkload'); if(L&&/won't open|failed|error/i.test(L.innerText)) return 'FAILED'; if(document.querySelector('section.al-wkload.is-loading')) return 'LOADING'; if(__exitBtn()) return 'MENU'; const cue=document.querySelector('.al-scene-start-cue'); if(vis(cue)) return 'READY'; if([...document.querySelectorAll('canvas')].some(c=>vis(c)&&c.width>300)) return 'INGAME'; if([...document.querySelectorAll('button,a')].some(b=>/^(Training history|Start training|Sign in)$/.test(b.textContent.trim())&&vis(b))) return 'LOBBY'; return 'UNKNOWN';};
 window.__cardBtn=(id)=>{for(const b of [...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Start training')){let c=b; for(let k=0;k<8&&c;k++){ const ids=c.textContent.match(/NO\\.[0-9A-F]{6}/g); if(ids){ if(new Set(ids).size===1 && ids[0]==='NO.'+id) return b; break; } c=c.parentElement;} } return null;};
-window.__leave=async()=>{ let b=__exitBtn(); if(!b) b=[...document.querySelectorAll('button')].find(x=>/^(Return to Watt Factory|Back to the lobby\\.?)$/.test(x.textContent.trim())&&vis(x)); if(!b) return 'NOEXIT'; b.click(); await new Promise(r=>setTimeout(r,2500)); return __state(); };
-window.__test=async(id)=>{ const b=__cardBtn(id); if(!b) return id+' NOTFOUND'; b.scrollIntoView({block:'center'}); b.click(); const t0=Date.now(); let s; while(Date.now()-t0<30000){ await new Promise(r=>setTimeout(r,1000)); s=__state(); if(['READY','INGAME','FAILED'].includes(s)) break; } const sec=Math.round((Date.now()-t0)/1000); const l=await __leave(); return id+' '+s+' '+sec+'s -> '+l; };
+window.__leave=async()=>{ let b=__exitBtn(); if(!b) b=[...document.querySelectorAll('button')].find(x=>/^(Return to Watt Factory|Back to the lobby\\.?|Back to VALORANT Training|Back to lobby)$/.test(x.textContent.trim())&&vis(x)); if(!b) return 'NOEXIT'; b.click(); await new Promise(r=>setTimeout(r,2500)); return __state(); };
+window.__test=async(id)=>{ const tab=document.querySelector('.hall-tab'); if(tab&&!tab.classList.contains('is-active')){ tab.click(); await new Promise(r=>setTimeout(r,1500)); } let b=__cardBtn(id); if(!b){ const card=[...document.querySelectorAll('[data-role="workshop-card"]')].find(c=>(c.dataset.shareCode||'').toUpperCase().startsWith(id)); if(card){ card.scrollIntoView({block:'center'}); await new Promise(r=>setTimeout(r,800)); b=card.querySelector('.al-wk-split-go,.al-wk-go'); } } if(!b) return id+' NOTFOUND'; b.scrollIntoView({block:'center'}); b.click(); const t0=Date.now(); let s; while(Date.now()-t0<30000){ await new Promise(r=>setTimeout(r,1000)); s=__state(); if(['READY','INGAME','FAILED'].includes(s)) break; } const sec=Math.round((Date.now()-t0)/1000); const l=await __leave(); return id+' '+s+' '+sec+'s -> '+l; };
 const all=[...document.querySelectorAll('button')].find(b=>/^8 maps\\s*All maps/.test(b.textContent.trim())); if(all) all.click();
 'helpers ok, lobby state ' + __state() + ', title ' + document.title`;
 console.log(await evaluate(helpers));
@@ -91,5 +94,6 @@ console.log(`console errors (${uniq(consoleErrors).length}):`);
 uniq(consoleErrors).slice(0, 40).forEach((e) => console.log("  " + e));
 console.log(`failed requests (${uniq(failed).length}):`);
 uniq(failed).slice(0, 40).forEach((e) => console.log("  " + e));
+await restoreLang();
 ws.close();
 process.exit(0);

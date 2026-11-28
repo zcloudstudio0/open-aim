@@ -11,6 +11,7 @@
 
   const SENS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
   const UPDATE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>';
+  const LOADOUT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h13l3-2h2v4h-4l-1 2h-3l-1 4H8l1-4H3z"/></svg>';
   const COACH_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>';
   const BACKUP_ICON ='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v12H4z"/><path d="M3 4h18v3H3zM10 11h4"/></svg>';
 
@@ -116,6 +117,25 @@
       s.textContent = window.__aimCoach.label();
       b.appendChild(s);
       b.addEventListener("click", () => window.__aimCoach.open());
+      bar.appendChild(b);
+    }
+
+    // Training loadout (loadout.js): gun for every drill and the bots' character. Shows the chosen gun.
+    if (window.__aimLoadout) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "es-bar-btn es-bar-loadout";
+      b.title = "Training loadout: weapon and bot character";
+      b.innerHTML = LOADOUT_ICON;
+      const s = document.createElement("span");
+      s.textContent = "Loadout";
+      const pick = document.createElement("b");
+      pick.dataset.noThai = "";
+      const show = () => { const w = window.__aimLoadout.summary(); pick.textContent = w || ""; pick.hidden = !w; };
+      show();
+      addEventListener("aim-loadout-change", show);
+      b.append(s, pick);
+      b.addEventListener("click", () => window.__aimLoadout.open());
       bar.appendChild(b);
     }
 
