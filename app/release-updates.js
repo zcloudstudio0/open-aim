@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 
 const API = "https://api.github.com/repos/zcloudstudio0/open-aim/releases/latest";
 const RELEASES = "https://github.com/zcloudstudio0/open-aim/releases";
@@ -36,7 +36,9 @@ function parseRelease(data, current) {
 
 function createUpdater(options) {
   const { currentVersion, userData, installDirectory, supported, notify = () => {},
-    fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {} } = options;
+    fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {},
+    perMachine = isPerMachineInstall } = options;
+  const needsAdmin = (dir) => { try { return !!(supported && perMachine(dir)); } catch { return false; } };
   const prefFile = path.join(userData, "release-updates.json");
   const cache = path.join(userData, "update-downloads");
   // Only our stale download folders are removed; a newly launched installer
@@ -50,8 +52,9 @@ function createUpdater(options) {
   } catch {}
   let prefs = {};
   try { const saved = JSON.parse(fs.readFileSync(prefFile, "utf8")); if (saved && typeof saved === "object" && !Array.isArray(saved)) prefs = saved; } catch {}
+  // needsAdmin: an all-users install; Windows asks for permission when the update installs.
   let state = { status: "idle", currentVersion, directory: installDirectory, supported,
-    release: null, progress: 0, error: "" };
+    release: null, progress: 0, error: "", needsAdmin: needsAdmin(installDirectory) };
   let release = null, checking = null, controller = null, installing = false;
   const snapshot = () => ({ ...state, release: state.release && { ...state.release } });
   function update(values) { Object.assign(state, values); notify(snapshot()); return snapshot(); }
@@ -101,7 +104,7 @@ function createUpdater(options) {
   function selectDirectory(directory) {
     if (controller || installing) throw new Error("Wait for the current update to finish.");
     validateDirectory(directory);
-    return update({ directory });
+    return update({ directory, needsAdmin: needsAdmin(directory) });
   }
   async function install() {
     if (!supported) throw new Error("In-app installation is available in the installed Windows app. Portable and development builds can download releases from GitHub.");
@@ -133,7 +136,7 @@ function createUpdater(options) {
       await options.beforeInstall?.();
       signal.throwIfAborted(); installing = true;
       update({ status: "installing", progress: 100 });
-      await launch(file, state.directory);
+      await launch(file, state.directory, { perMachine: state.needsAdmin });
       quit();
       // The detached installer owns this temporary file until it exits.
       return snapshot();
@@ -158,8 +161,8 @@ function validateDirectory(directory) {
   if (entries.length && !entries.some(name => name.toLowerCase() === "aimtrainer.exe")) {
     throw new Error("Choose the existing AimTrainer installation folder or an empty folder.");
   }
-  // Existing all-users installs can require elevation. Let NSIS handle that
-  // instead of rejecting Program Files because the running app is unelevated.
+  // An existing install is accepted even when this unelevated app can't write to it:
+  // all-users installs are updated through elevate.exe (see launchInstaller).
   if (entries.length) return;
   const probe = path.join(directory, ".aim-update-" + crypto.randomBytes(8).toString("hex"));
   try { fs.writeFileSync(probe, "", { flag: "wx" }); }
@@ -167,17 +170,48 @@ function validateDirectory(directory) {
   finally { if (fs.existsSync(probe)) fs.unlinkSync(probe); }
 }
 
-function installerArguments(directory) {
+// The registry key electron-builder's NSIS installer writes for appId "local.aimtrainer.offline"
+// (HKLM for "Anyone who uses this computer" installs, HKCU for "Only for me").
+const INSTALL_REGISTRY_KEY = "Software\\abfb4c3b-f108-5514-933b-34bb08026426";
+
+// True when `directory` is an all-users install. Updating one needs administrator rights:
+// run silently without them, the old version's uninstaller can't elevate and stops with
+// "Failed to uninstall old application files ...: 2".
+function isPerMachineInstall(directory, readLocation = readPerMachineLocation) {
+  const location = readLocation();
+  if (!location) return false;
+  const norm = (p) => path.resolve(p).replace(/[\\/]+$/, "").toLowerCase();
+  return norm(location) === norm(directory);
+}
+function readPerMachineLocation() {
+  if (process.platform !== "win32") return null;
+  try {
+    const out = execFileSync("reg", ["query", "HKLM\\" + INSTALL_REGISTRY_KEY, "/v", "InstallLocation"],
+      { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+    const m = /InstallLocation\s+REG_\w+\s+(.+)/i.exec(out);
+    return m ? m[1].trim() : null;
+  } catch { return null; }
+}
+
+function installerArguments(directory, perMachine = false) {
+  // All-users: the installer reads the install folder from HKLM itself; passing /D through
+  // elevate.exe would need quoting that NSIS doesn't accept, so it is left out.
+  if (perMachine) return ["/S", "--updated", "--force-run", "/allusers"];
   // NSIS requires /D last and unquoted, including paths containing spaces.
   return ["/S", "--updated", "--force-run", "/D=" + directory];
 }
-function launchInstaller(file, directory) {
+// Returns { elevated } once the installer (or elevate.exe, which shows the Windows
+// permission prompt and then starts it) is running.
+function launchInstaller(file, directory, { perMachine = isPerMachineInstall(directory),
+  elevatePath = process.resourcesPath ? path.join(process.resourcesPath, "elevate.exe") : null, spawnImpl = spawn } = {}) {
+  const elevated = perMachine && !!elevatePath && fs.existsSync(elevatePath);
+  if (perMachine && !elevated) return Promise.reject(new Error("This copy is installed for all users and needs administrator rights to update. Download the installer from GitHub and run it."));
   return new Promise((resolve, reject) => {
-    const child = spawn(file, installerArguments(directory), {
-      detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true,
-    });
+    const child = elevated
+      ? spawnImpl(elevatePath, [file, ...installerArguments(directory, true)], { detached: true, stdio: "ignore", windowsHide: true })
+      : spawnImpl(file, installerArguments(directory), { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true });
     child.once("error", reject);
-    child.once("spawn", () => { child.unref(); resolve(); });
+    child.once("spawn", () => { child.unref(); resolve({ elevated }); });
   });
 }
 
@@ -217,4 +251,4 @@ function register(getWindow) {
   return updater;
 }
 
-module.exports = { createUpdater, parseRelease, newer, installerArguments, validateDirectory, register, WEEK };
+module.exports = { createUpdater, parseRelease, newer, installerArguments, launchInstaller, isPerMachineInstall, validateDirectory, register, WEEK, INSTALL_REGISTRY_KEY };

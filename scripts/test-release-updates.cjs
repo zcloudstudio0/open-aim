@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { createUpdater, parseRelease, newer, installerArguments, WEEK } = require('../app/release-updates');
+const { createUpdater, parseRelease, newer, installerArguments, launchInstaller, isPerMachineInstall, WEEK } = require('../app/release-updates');
+const { EventEmitter } = require('node:events');
 const payload = Buffer.from('a test installer, never executed');
 function release(tag = 'v1.2.0') {
   return { tag_name: tag, draft: false, prerelease: false, assets: [{ name: 'AimTrainer-Setup.exe', state: 'uploaded', size: payload.length,
@@ -21,7 +22,8 @@ function fixture(t, overrides = {}) {
   const calls = []; let launched;
   const options = { currentVersion: '1.1.1', userData: data, installDirectory: target, supported: true,
     fetchImpl: async url => { calls.push(url); return new Response(url.includes('api.github.com') ? JSON.stringify(release()) : payload); },
-    launch: async (file, directory) => { launched = { file, directory }; assert.deepEqual(fs.readFileSync(file), payload); },
+    launch: async (file, directory, opts) => { launched = { file, directory, opts }; assert.deepEqual(fs.readFileSync(file), payload); },
+    perMachine: () => false,
     quit: () => calls.push('quit'), ...overrides };
   return { options, updater: createUpdater(options), calls, data, target, get launched() { return launched; } };
 }
@@ -128,4 +130,52 @@ test('a locked failed download does not leave the UI stuck or start the installe
   });
   const state = await f.updater.install();
   assert.equal(state.status, 'available'); assert.match(state.error, /verification failed/); assert(!f.launched);
+});
+
+// All-users installs (HKLM): the silent update must run elevated, or the old uninstaller stops
+// with "Failed to uninstall old application files ...: 2".
+const fakeSpawn = (calls) => (cmd, args, opts) => { const child = new EventEmitter(); child.unref = () => {}; calls.push({ cmd, args, opts }); setImmediate(() => child.emit('spawn')); return child; };
+test('all-users install detection compares the HKLM install folder', () => {
+  assert(isPerMachineInstall('E:/Program Files/AimTrainer', () => 'e:/program files/AimTrainer/'));
+  assert(!isPerMachineInstall('C:/Users/me/AppData/Local/Programs/AimTrainer', () => 'E:/Program Files/AimTrainer'));
+  assert(!isPerMachineInstall('E:/Program Files/AimTrainer', () => null));
+});
+test('all-users update runs the installer through elevate.exe with /allusers', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-elevate-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const elevatePath = path.join(root, 'elevate.exe'); fs.writeFileSync(elevatePath, '');
+  const calls = [];
+  const result = await launchInstaller('C:/tmp/AimTrainer-Setup.exe', 'E:/Program Files/AimTrainer', { perMachine: true, elevatePath, spawnImpl: fakeSpawn(calls) });
+  assert.deepEqual(result, { elevated: true });
+  assert.equal(calls[0].cmd, elevatePath);
+  assert.deepEqual(calls[0].args, ['C:/tmp/AimTrainer-Setup.exe', '/S', '--updated', '--force-run', '/allusers']);
+  assert.equal(installerArguments('E:/Program Files/AimTrainer', true).some(a => a.startsWith('/D=')), false);
+});
+test('per-user update starts the installer directly, unchanged', async () => {
+  const calls = [];
+  const result = await launchInstaller('C:/tmp/AimTrainer-Setup.exe', 'C:/My Apps/AimTrainer', { perMachine: false, spawnImpl: fakeSpawn(calls) });
+  assert.deepEqual(result, { elevated: false });
+  assert.equal(calls[0].cmd, 'C:/tmp/AimTrainer-Setup.exe');
+  assert.deepEqual(calls[0].args, ['/S', '--updated', '--force-run', '/D=C:/My Apps/AimTrainer']);
+  assert.equal(calls[0].opts.windowsVerbatimArguments, true);
+});
+test('all-users update without elevate.exe fails before quitting the app', async () => {
+  const calls = [];
+  await assert.rejects(launchInstaller('x.exe', 'E:/Program Files/AimTrainer', { perMachine: true, elevatePath: null, spawnImpl: fakeSpawn(calls) }), /administrator rights/);
+  assert.equal(calls.length, 0);
+});
+test('needsAdmin reaches the UI and the launcher', async t => {
+  const f = fixture(t, { perMachine: () => true });
+  assert.equal(f.updater.snapshot().needsAdmin, true);
+  await f.updater.check(true);
+  await f.updater.install();
+  assert.deepEqual(f.launched.opts, { perMachine: true });
+  const g = fixture(t);
+  assert.equal(g.updater.snapshot().needsAdmin, false);
+});
+test('a failed elevated launch keeps the app open with a message', async t => {
+  const f = fixture(t, { perMachine: () => true, launch: async () => { throw new Error('This copy is installed for all users and needs administrator rights to update.'); } });
+  await f.updater.check(true);
+  const state = await f.updater.install();
+  assert.equal(state.status, 'available'); assert.match(state.error, /administrator rights/); assert(!f.calls.includes('quit'));
 });

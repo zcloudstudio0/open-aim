@@ -2,6 +2,20 @@
 
 All notable changes to open-aim. Newest first.
 
+## [1.6.1] - 2026-11-28
+
+### Fixed
+
+- In-app updates of an installation made for **all users** (for example in
+  `C:\Program Files`) stopped with "Failed to uninstall old application files ...: 2".
+  The updater now detects these installs and starts the installer through the Windows
+  permission prompt (choose Yes). Installs made "Only for me" update as before.
+- The update window explains when Windows will ask for permission, and is now in Thai.
+
+**If your copy is installed for all users and you are on 1.6.0 or older:** update once by
+downloading `AimTrainer-Setup.exe` from this release and running it. In-app updates work
+from 1.6.1 on.
+
 ## [1.6.0] - 2026-11-28
 
 **Train with any gun, against real agents.** Your settings and training data are kept when you update.
