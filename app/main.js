@@ -2,11 +2,13 @@
 // Serves the site folder on 127.0.0.1:8000 exactly like aim_offline.py and
 // opens http://localhost:8000/aim in a window.
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, session, shell } = require("electron");
+const crypto = require("crypto");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const backups = require("./backups");
 const studio = require("./studio-store");
+const loadout = require("./loadout-server");
 
 // Testing only: AIM_PROFILE=<folder> keeps all player data and backups in that folder,
 // so test runs never touch the real save.
@@ -92,6 +94,10 @@ const STUDIO_LAUNCH_JS = fs.readFileSync(path.join(__dirname, "studio-launch.js"
 // Shooting error graph (shooting-error.js). The game's frame loop is served with one extra
 // call that hands every shot (its total spread and the spray part) to the graph.
 const SHOT_GRAPH_JS = fs.readFileSync(path.join(__dirname, "shooting-error.js"), "utf-8");
+// Aim coach (aim-coach.js): miss analysis, crosshair placement, counter-strafe, progress,
+// training plan, spray and shot review, sensitivity comparison. Fed by the same frame loop.
+const AIM_COACH_JS = fs.readFileSync(path.join(__dirname, "aim-coach.js"), "utf-8");
+const LOADOUT_JS = fs.readFileSync(path.join(__dirname, "loadout.js"), "utf-8");
 // One executeJavaScript call avoids Electron registering a did-stop-loading
 // listener for each UI script while the page is still loading.
 const UI_SCRIPTS = [
@@ -102,6 +108,8 @@ const UI_SCRIPTS = [
   ["ADVANCED TRACERS", ADVANCED_TRACERS_JS],
   ["LOCAL CUSTOMIZATION", LOCAL_CUSTOMIZATION_JS],
   ["PLAYER TOOLS", PLAYER_TOOLS_JS],
+  ["AIM COACH", AIM_COACH_JS], // before LOBBY BAR, which adds its button
+  ["LOADOUT", LOADOUT_JS], // before LOBBY BAR, which adds its button
   ["INTERFACE MODE", INTERFACE_MODE_JS],
   ["FRAME METER", FRAME_METER_JS],
   ["VIDEO SETTINGS", VIDEO_SETTINGS_JS],
@@ -120,7 +128,10 @@ const UI_SCRIPT_BATCH = UI_SCRIPTS.map(([name, source]) =>
 ).join("\n");
 const SHOT_LOOP_FILE = "/next/js/OkAdunfX.js";
 const SHOT_LOOP_FROM = 'xe.kind==="shot"&&(Kt.push(xe.tick*ve)';
-const SHOT_LOOP_TO = 'xe.kind==="shot"&&(window.__aimShot?.(xe),Kt.push(xe.tick*ve)';
+const SHOT_LOOP_TO = 'xe.kind==="shot"&&(window.__aimShot?.(xe),window.__aimCoachShot?.(xe,ce),Kt.push(xe.tick*ve)';
+// Once per rendered frame of a round: the world snapshot, the camera and whether the round is running.
+const FRAME_LOOP_FROM = 'const ce=hs(de);for(const xe of Cn)';
+const FRAME_LOOP_TO = 'const ce=hs(de);window.__aimCoachFrame?.(ce,r.camera,Z);for(const xe of Cn)';
 
 // The site's English translator garbles some Vietnamese strings. Serve a thin
 // wrapper in its place that applies translations.js first; the original module
@@ -128,7 +139,9 @@ const SHOT_LOOP_TO = 'xe.kind==="shot"&&(window.__aimShot?.(xe),Kt.push(xe.tick*
 const TRANSLATOR = "/_assets/r20261021-1/i18n/translate-en.mjs";
 const ORIGINAL_TRANSLATOR = "/_assets/r20261021-1/i18n/translate-en.original.mjs";
 const TRANSLATOR_WRAPPER = `import dictionary from './en.dict.mjs';
-import { translateText as base } from './translate-en.original.mjs';
+import { translateText as base, localizeMetadata as baseMetadata } from './translate-en.original.mjs';
+// th.mjs (app/mods): the English result is then shown in Thai unless the player picked English.
+import { toThai } from './th.mjs';
 export * from './translate-en.original.mjs';
 // english-fixes.js: proper English replacing the dictionary's machine translations
 // (the dictionary object is shared with the translator, which reads it lazily).
@@ -144,6 +157,16 @@ export function translateText(value) {
   }
   const result = base(value);
   if (window.__trlog && typeof source === 'string' && result !== source) window.__trlog.set(source.trim(), result.trim());
+  return toThai(result);
+}
+// Drill names and descriptions: keep the difficulty prefix (简单 - ...) the game parses.
+const PREFIX = /^(简单|普通|中等|困难)(?:\\s*[-－—·]\\s*|\\s+)/;
+const thaiField = (s) => { const m = s.match(PREFIX); return m ? m[0] + toThai(s.slice(m[0].length)) : toThai(s); };
+export function localizeMetadata(value) {
+  if (Array.isArray(value)) return value.map(localizeMetadata);
+  const result = baseMetadata(value);
+  if (!result || typeof result !== 'object') return result;
+  for (const field of ['name', 'description', 'title']) if (typeof result[field] === 'string') result[field] = thaiField(result[field]);
   return result;
 }
 `;
@@ -211,8 +234,19 @@ let mainWindow = null;
 function diskPath(urlPath) {
   let p = decode(urlPath);
   if (p.endsWith("/")) p += "index.html";
-  const parts = p.split("/").filter((x) => x !== "" && x !== "." && x !== "..");
+  const parts = p.split("/").filter((x) => x !== "" && x !== "." && x !== "..").map(shortName);
   return parts.length ? path.join(OUT, ...parts) : path.join(OUT, "index.html");
+}
+
+// URL segments longer than 69 characters (the community "items/batch/<code>,<code>,…" requests)
+// are stored as their first 60 characters + "~" + the first 8 hex digits of the full name's
+// SHA-1. Full-length names pushed install paths past Windows' 260-character limit when the
+// updater moved the old version aside, and updates failed with "Failed to uninstall old
+// application files ...: 2". scripts/test-paths.cjs keeps new files within the limit.
+const LONG_NAME = 69;
+function shortName(segment) {
+  if (segment.length <= LONG_NAME) return segment;
+  return segment.slice(0, 60) + "~" + crypto.createHash("sha1").update(segment).digest("hex").slice(0, 8);
 }
 
 function decode(s) {
@@ -320,9 +354,25 @@ function handle(req, res) {
     const code = requested.slice(SCENE_PREFIX.length);
     const own = mine.find((e) => e.item.shareCode === code);
     const scene = own ? own.scene : trainingSet.scenes[code];
+    // Loadout panel (loadout.js / loadout-server.js): chosen weapon and real agent models for bots.
+    const choice = loadout.loadoutFrom(req.headers.cookie);
     if (scene) {
-      sendJson(req, res, { code: "00000", data: scene, msg: "", local: true });
+      sendJson(req, res, { code: "00000", data: loadout.applyLoadout(scene, choice), msg: "", local: true });
       return;
+    }
+    // Official scenes are files; serve them through the loadout too when it changes anything.
+    const [, sceneFile] = resolve(requested);
+    if (sceneFile && (choice.weapon !== "drill" || choice.bot !== "drill")) {
+      try {
+        const json = JSON.parse(fs.readFileSync(sceneFile, "utf-8"));
+        if (json && json.data && json.data.doc != null) {
+          json.data = loadout.applyLoadout(json.data, choice);
+          sendJson(req, res, json);
+          return;
+        }
+      } catch (err) {
+        console.log(`LOADOUT: could not read ${requested}: ${err.message}`);
+      }
     }
   }
   if (requested.endsWith(SHOT_LOOP_FILE)) {
@@ -331,7 +381,8 @@ function handle(req, res) {
     if (file) {
       const source = fs.readFileSync(file, "utf-8");
       if (!source.includes(SHOT_LOOP_FROM)) console.log("SHOT GRAPH: frame loop changed, graph gets no shots");
-      const body = Buffer.from(source.replace(SHOT_LOOP_FROM, SHOT_LOOP_TO), "utf-8");
+      if (!source.includes(FRAME_LOOP_FROM)) console.log("AIM COACH: frame loop changed, coach gets no frames");
+      const body = Buffer.from(source.replace(SHOT_LOOP_FROM, SHOT_LOOP_TO).replace(FRAME_LOOP_FROM, FRAME_LOOP_TO), "utf-8");
       res.writeHead(200, { "Content-Type": "text/javascript", "Content-Length": body.length, "Cache-Control": "no-cache" });
       res.end(req.method === "HEAD" ? undefined : body);
       return;

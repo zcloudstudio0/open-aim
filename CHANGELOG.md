@@ -2,6 +2,118 @@
 
 All notable changes to open-aim. Newest first.
 
+## [1.6.2] - 2026-11-28
+
+### Fixed
+
+- **Updates failing with "Failed to uninstall old application files ...: 2"** (the real
+  cause). Five cached community files had names up to 152 characters. During an update the
+  old version is moved into a temporary folder first, and there those paths reached
+  Windows' 260-character limit, so the move failed and the update stopped. It depends on
+  the length of your Windows user name, which is why it hit some PCs and not others.
+  - The files are now stored with short names (the app maps the long web addresses to them).
+  - The installer deletes the old long-named files from the existing install before
+    replacing it, so updating from any earlier version works.
+  - A new check (`scripts/test-paths.cjs`, part of `npm test`) keeps file names and paths
+    short from now on.
+
+## [1.6.1] - 2026-11-28
+
+### Fixed
+
+- In-app updates of an installation made for **all users** now start the installer through
+  the Windows permission prompt (choose Yes), so all-users installs in a protected folder
+  such as `C:\Program Files` can be updated. Installs made "Only for me" update as before.
+  (This did not fix the "Failed to uninstall old application files ...: 2" error, which
+  1.6.2 fixes.)
+- The update window explains when Windows will ask for permission, and is now in Thai.
+
+## [1.6.0] - 2026-11-28
+
+**Train with any gun, against real agents.** Your settings and training data are kept when you update.
+
+### Added
+
+- **Loadout** button in the top bar:
+  - **Weapon**: train every drill with the gun you pick (Classic to Odin), or keep each
+    drill's own weapon.
+  - **Weapon skins**: switch between every skin included with the app (Vandal, Phantom,
+    Sheriff, Ghost, Guardian, Operator and 7 melee skins) right from the panel.
+  - **Bot character**: bots that used the grey training mannequin now appear as real
+    agents (random by default, or pick one). Hitboxes and scoring are unchanged.
+- Three drills with agent targets: **Agent headshots** (8-16 m), **Agent long-range
+  headshots** (25-35 m) and **Agent strafe duel**. The coach's training plan uses them.
+- `npm test` runs every automated check (updates, VALORANT import, loadout, scenarios).
+
+### Fixed
+
+- The coach no longer labels a round with the previous drill's name when you start a
+  drill from the lobby banner or Quick start.
+- Thai text for labels ending in punctuation ("Score:") when the English had double spaces.
+- With the Thai interface, the coach's "start drill" leaves a finished round with the game's
+  own Back button again (it fell back to reloading the page), and the Interface setting is
+  placed under its Smoothness heading again.
+- The coach's head-height estimate starts at 1.72 m, where agent headshots actually land.
+- The one-time "Import VALORANT settings" window no longer stays on top of a drill that
+  starts right as the lobby appears; it closes when the drill loads.
+- More of the interface in Thai: startup screen, pause menu notes, results screen,
+  difficulty sorting, "View stats" and the whole Studio editor.
+- The map smoke test (`app/test-maps.mjs`) runs in English and opens the training tab
+  first, so it works again with the Thai interface.
+
+## [1.5.0] - 2026-11-12
+
+**The whole app in Thai.** Your settings and training data are kept when you update.
+
+### Added
+
+- Thai interface by default: lobby, all top tabs, drill names and descriptions,
+  settings, round HUD and results, the coach, Sens tools, Backups, Updates,
+  VALORANT settings import and the Studio.
+- **ENGLISH / ภาษาไทย** button in the top bar to switch language (the app reloads).
+  The coach follows the same setting.
+- Map, agent, weapon and drill names stay in English, as in Thai VALORANT.
+
+### Changed
+
+- The language button replaces the original Vietnamese toggle.
+
+## [1.4.0] - 2026-11-12
+
+**Aim coach: see why you miss and what to train next.** In Thai by default, with an
+English switch. Your settings and training data are kept when you update.
+
+### Added
+
+- **Coach** button in the lobby bar, and a round summary card after every round with
+  your main weak spot and an easier/harder drill to try next.
+- **Why you missed**: every shot is sorted into headshot, hit, over-flick, under-flick,
+  shot while moving, aimed too low or too high, with a tip for the most common ones.
+- **Crosshair placement**: how far your crosshair was from the head when a target
+  appeared, and how much of the time it sat at head level.
+- **Counter-strafe**: the share of shots fired while still moving (aim for under 10%).
+- **Progress** charts for accuracy, headshots, reaction time, crosshair placement and
+  shots while stopped, for all drills or one drill.
+- **Training plan**: about 15 minutes of drills picked from the weak spots in your last
+  10 rounds, each with a Start button.
+- **Difficulty**: over 85% accuracy suggests the harder drill, under 55% the easier one.
+- **Spray**: where each bullet of a burst went, relative to the first one.
+- **Shot review**: your crosshair's last 0.6 s before each shot, played back at 0.1×-1×.
+- **Sensitivity lab**: your results per sensitivity, with a −15% / same / +15% A/B test.
+
+Coach data stays on your computer (localStorage, `es-coach-history-v1`).
+
+## [1.3.1] - 2026-11-12
+
+### Changed
+
+- The app checks for updates and downloads installers from
+  [zcloudstudio0/open-aim](https://github.com/zcloudstudio0/open-aim) instead of
+  unkwsr/open-aim. Download and clone links in the README and site point here too.
+  The game itself is the same as 1.3.0.
+- If you have 1.3.0 or older installed, install 1.3.1 or newer once by hand; after that
+  the app updates itself from this repository.
+
 ## [1.3.0] - 2026-10-29
 
 **The biggest update yet: a new map, 15 skins, new aiming and effects, a much bigger Studio and smoother performance.**

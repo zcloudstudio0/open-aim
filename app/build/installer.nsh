@@ -13,6 +13,27 @@
       ${EndIf}
     FunctionEnd
   !macroend
+
+  ; Versions up to 1.6.1 shipped five cached files with very long names. When an update moves
+  ; the old version aside, their path inside %TEMP% passes Windows' 260-character limit, the
+  ; old uninstaller can't move them and the update stops with "Failed to uninstall old
+  ; application files ...: 2". Delete them from the existing install first: they are cached
+  ; community data, and the app now reads short-named copies (see diskPath in main.js).
+  !macro aimDropLongNames ROOT
+    ReadRegStr $R9 ${ROOT} "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $R9 != ""
+      StrCpy $R8 "$R9\resources\site\prod-api\api\v1\public\val\aimlab\pw\items\batch"
+      Delete "$R8\0466cbc7c8fc024c,2c307afe35c5d7d7,3f5977fbd713f6ff,5345d7bdc7e3fb39,8070ed74ecfb9cd3,953d044436a0cc37,d563521c06495052,ec8d0da54f5b3f35,fa9a78d3f67b0a2d"
+      Delete "$R8\0466cbc7c8fc024c,2c307afe35c5d7d7,3f5977fbd713f6ff,5345d7bdc7e3fb39,8070ed74ecfb9cd3,953d044436a0cc37,d563521c06495052,ec8d0da54f5b3f35"
+      Delete "$R8\0466cbc7c8fc024c,3f5977fbd713f6ff,5345d7bdc7e3fb39,8070ed74ecfb9cd3,953d044436a0cc37,d563521c06495052,ec8d0da54f5b3f35"
+      Delete "$R8\0466cbc7c8fc024c,3f5977fbd713f6ff,5345d7bdc7e3fb39,8070ed74ecfb9cd3,953d044436a0cc37,d563521c06495052"
+      Delete "$R8\0466cbc7c8fc024c,5345d7bdc7e3fb39,8070ed74ecfb9cd3,953d044436a0cc37,d563521c06495052"
+    ${EndIf}
+  !macroend
+  !macro customInit
+    !insertmacro aimDropLongNames HKLM
+    !insertmacro aimDropLongNames HKCU
+  !macroend
 !endif
 
 ; Replaces the uninstall welcome page, before any files are removed.

@@ -66,7 +66,8 @@
     panel.querySelector("[data-version]").textContent = `Installed version: ${state.currentVersion}${state.release ? ` · Available: ${state.release.version}` : ""}`;
     panel.querySelector("[data-description]").textContent = state.supported
       ? "Updates come from published releases on the official open-aim GitHub repository. Installing closes the app and opens the new version."
-      : "Portable and development builds can check for updates here. Download their replacement from the official releases page. In-app installation is available in the installed Windows app.";
+        + (state.needsAdmin ? " This copy is installed for all users, so Windows will ask for administrator permission: choose Yes to finish the update." : "")
+      :"Portable and development builds can check for updates here. Download their replacement from the official releases page. In-app installation is available in the installed Windows app.";
     const notes = panel.querySelector("[data-notes]");
     const body = state.release && state.release.notes;
     notes.hidden = !body;
@@ -75,7 +76,7 @@
     panel.querySelector("output").textContent = state.directory;
     panel.querySelector("[data-browse]").disabled = busy;
     const progress = panel.querySelector("progress"); progress.hidden = state.status !== "downloading"; progress.value = state.progress;
-    panel.querySelector("[role=status]").textContent = state.error || ({ checking: "Checking GitHub…", latest: "No newer release is available.", downloading: `Downloading and verifying installer… ${state.progress}%`, installing: "Opening the installer. AimTrainer will close to finish updating." }[state.status] || "");
+    panel.querySelector("[role=status]").textContent = state.error || ({ checking: "Checking GitHub…", latest: "No newer release is available.", downloading: `Downloading and verifying installer… ${state.progress}%`, installing: state.needsAdmin ? "Opening the installer. Choose Yes in the Windows permission prompt; AimTrainer will close to finish updating." : "Opening the installer. AimTrainer will close to finish updating." }[state.status] || "");
     const actions = panel.querySelector(".aim-update-actions");
     // Leave focused action buttons intact when download progress changes.
     const mode = `${state.status}:${!!state.release}:${state.supported}`;

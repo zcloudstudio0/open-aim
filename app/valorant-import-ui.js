@@ -6,7 +6,8 @@
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let shade = null;
   let startupDone = localStorage.getItem(HIDE) === "1" || !!sessionStorage.getItem(SHOWN);
-  function open() {
+  // startup === true only for the one-time prompt (buttons pass a click event instead).
+  function open(startup) {
     if (shade) { shade.querySelector("button").focus(); return; }
     const previousFocus = document.activeElement;
     shade = document.createElement("div"); shade.className = "es-tool-shade valorant-import-shade";
@@ -29,7 +30,16 @@
     const hide = shade.querySelector("[data-hide]");
     hide.checked = localStorage.getItem(HIDE) === "1";
     hide.onchange = () => { try { localStorage.setItem(HIDE, hide.checked ? "1" : "0"); } catch { status.textContent = "Could not save startup preference."; } };
-    function close() { shade.remove(); shade = null; if (previousFocus?.isConnected) previousFocus.focus(); }
+    const mine = shade;
+    function close() { if (shade !== mine) return; shade.remove(); shade = null; if (previousFocus?.isConnected) previousFocus.focus(); }
+    // The startup prompt must not cover a drill: if one starts loading (e.g. started right as
+    // the lobby appeared), close the prompt. It can be opened again from Settings.
+    if (startup === true) {
+      const watch = setInterval(() => {
+        if (shade !== mine) { clearInterval(watch); return; }
+        if (document.querySelector(".al-aimlab-root, .al-wkload, .aim-loading-compact")) { clearInterval(watch); close(); }
+      }, 300);
+    }
     shade.querySelector(".es-tool-x").onclick = close;
     shade.onclick = e => { if (e.target === shade) close(); };
     shade.addEventListener("keydown", e => {
@@ -167,7 +177,7 @@
     // Not over the startup screen, a drill's loading screen or a round.
     if (!startupDone && document.querySelector(".hall-root") &&
         !document.querySelector('[role="dialog"], .hall-dialog, .es-tool-shade, .es-startup, .al-wkload, .aim-loading-compact, .al-aimlab-root')) {
-      startupDone = true; sessionStorage.setItem(SHOWN, "1"); open();
+      startupDone = true; sessionStorage.setItem(SHOWN, "1"); open(true);
     }
   }
   let scheduled = false;
